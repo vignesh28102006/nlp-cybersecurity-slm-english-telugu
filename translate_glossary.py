@@ -11,7 +11,9 @@ Pipeline:
 6. Print clean formatted tabular results with execution timing.
 """
 
+import argparse
 import os
+from pathlib import Path
 import re
 import sys
 import time
@@ -39,10 +41,8 @@ def extract_glossary_from_pdf(pdf_path=DEFAULT_PDF_PATH):
     if not os.path.exists(pdf_path):
         raise FileNotFoundError(f"Glossary PDF not found at path: {pdf_path}")
 
-    doc = pymupdf.open(pdf_path)
-    full_text = ""
-    for page in doc:
-        full_text += page.get_text() + "\n"
+    with pymupdf.open(pdf_path) as doc:
+        full_text = "\n".join(page.get_text() for page in doc)
 
     lines = [line.strip() for line in full_text.splitlines() if line.strip()]
 
@@ -191,7 +191,7 @@ def translate_text(text, tokenizer, model, target_prefix=">>tel<<", max_length=1
     return raw_translated, cleaned_translated
 
 
-def run_translation_pipeline(pdf_path=DEFAULT_PDF_PATH):
+def run_translation_pipeline(pdf_path=DEFAULT_PDF_PATH, output_dir=Path(".")):
     """
     Executes the end-to-end cybersecurity glossary translation pipeline.
     """
@@ -203,6 +203,11 @@ def run_translation_pipeline(pdf_path=DEFAULT_PDF_PATH):
     glossary_items = extract_glossary_from_pdf(pdf_path)
     extract_time = time.time() - extract_start
     print(f"-> Successfully extracted {len(glossary_items)} terms in {extract_time:.3f} seconds.")
+
+    if not glossary_items:
+        raise ValueError("The PDF contains no numbered glossary entries.")
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     # Step 2: Load Model
     tokenizer, model = load_translation_model()
@@ -250,10 +255,12 @@ def run_translation_pipeline(pdf_path=DEFAULT_PDF_PATH):
     # Step 5: Save Outputs
     print("\n[Step 4/5] Saving results to disk...")
     df = pd.DataFrame(results)
-    df.to_csv(CSV_OUTPUT_PATH, index=False, encoding="utf-8-sig")
-    print(f"-> Saved CSV output to : {CSV_OUTPUT_PATH}")
+    csv_path = output_dir / CSV_OUTPUT_PATH
+    df.to_csv(csv_path, index=False, encoding="utf-8-sig")
+    print(f"-> Saved CSV output to : {csv_path}")
 
-    with open(TXT_OUTPUT_PATH, "w", encoding="utf-8") as f:
+    txt_path = output_dir / TXT_OUTPUT_PATH
+    with txt_path.open("w", encoding="utf-8") as f:
         f.write("=" * 80 + "\n")
         f.write("CYBERSECURITY GLOSSARY — ENGLISH TO TELUGU TRANSLATION\n")
         f.write(f"Model: {MODEL_NAME} (~76.89M parameters MarianMT SLM)\n")
@@ -263,7 +270,7 @@ def run_translation_pipeline(pdf_path=DEFAULT_PDF_PATH):
             f.write(f"    Raw Model Output: {row['Telugu_Term_Raw']}\n")
             f.write(f"    English Def     : {row['English_Definition']}\n")
             f.write(f"    Telugu Def      : {row['Telugu_Definition_Clean']}\n\n")
-    print(f"-> Saved TXT output to : {TXT_OUTPUT_PATH}")
+    print(f"-> Saved TXT output to : {txt_path}")
 
     # Step 6: Display Clean Formatted Table (for PPT Screenshot)
     print("\n[Step 5/5] Formatted Output for Presentation:")
@@ -281,5 +288,11 @@ def run_translation_pipeline(pdf_path=DEFAULT_PDF_PATH):
 
 
 if __name__ == "__main__":
-    pdf_file = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_PDF_PATH
-    run_translation_pipeline(pdf_file)
+    parser = argparse.ArgumentParser(description="Translate a numbered English glossary PDF to Telugu.")
+    parser.add_argument("pdf", nargs="?", default=DEFAULT_PDF_PATH, type=Path, help="input PDF")
+    parser.add_argument("--output-dir", default=Path("."), type=Path, help="directory for the CSV and text reports")
+    args = parser.parse_args()
+    try:
+        run_translation_pipeline(args.pdf, args.output_dir)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{parser.prog}: {exc}\n")

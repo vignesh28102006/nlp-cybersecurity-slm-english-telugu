@@ -172,3 +172,11 @@ Because the model was trained on general web corpora rather than a dedicated cyb
 1. **Domain-Specific Fine-Tuning**: Fine-tuning MarianMT on curated bilingual cybersecurity corpora (NIST / CERT-In datasets).
 2. **Quantization (INT8 / ONNX)**: Exporting the model to ONNX Runtime INT8 for reduced memory (~75 MB) and sub-100ms CPU inference.
 3. **Hybrid Term-Lookup Layer**: Combining the neural SLM with a domain-specific cybersecurity terminology dictionary for acronyms (VPN, DDoS, XSS).
+
+### Write reports to a separate directory
+
+From the repository root, run:
+
+    python translate_glossary.py English_Cybersecurity_Glossary.pdf --output-dir reports
+
+The command creates the directory and writes the CSV and plain-text reports there. A PDF with no numbered glossary entries exits before model loading.
